@@ -1,14 +1,11 @@
-from fastapi.testclient import TestClient
+def test_health_and_openapi_are_available(client):
+    health = client.get("/api/health")
+    assert health.status_code == 200
+    assert health.json()["database"] == "connected"
 
-from app.main import app
-
-client = TestClient(app)
-
-
-def test_health():
-    response = client.get("/api/health")
-    assert response.status_code == 200
-    data = response.json()
-    assert data["status"] == "healthy"
-    assert "database" in data
-    assert "redis" in data
+    documentation = client.get("/docs")
+    assert documentation.status_code == 200
+    openapi = client.get("/openapi.json")
+    assert openapi.status_code == 200
+    assert "/api/auth/register" in openapi.json()["paths"]
+    assert "/api/admin/reports/{report_id}/status" in openapi.json()["paths"]

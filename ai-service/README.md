@@ -1,88 +1,60 @@
-# AI Service – Traffic Violation Detection
+# AI Worker
 
-AI/ML service for the AI-Based Smart Traffic Violation Reporting, Detection & RTO Decision Support System.
+The worker consumes `ai:jobs` from the backend's configured Redis instance. It
+downloads image evidence through the backend's worker-only endpoint, runs the
+existing YOLO detector once per process, and posts validated results to the
+backend. The worker does not create report or evidence records.
 
-This service is responsible for the initial YOLO-based computer vision inference pipeline.
+The detector preserves the AI module's `violation`, `confidence`, `bbox`,
+`needs_review`, and optional `human_review` output. The production primary
+model is `models/best.pt` at confidence `0.25`.
 
-## Responsibilities
+Set `AI_ENABLE_TRIPLE_RIDING_MODEL=true` to opt into
+`models/best_triple_riding_candidate.pt` at confidence `0.54`. Candidate
+boxes overlapping primary detections at IoU `0.50` or higher are deduplicated.
 
-- YOLO model loading
-- Image-based object detection
-- Detection confidence calculation
-- Bounding box extraction
-- Structured detection result generation
-- Low-confidence detection flagging using `needs_review`
-- Basic inference testing
+## Configuration
 
-## Current Sprint 1 Scope
+Copy `.env.example` to `.env`. Set `REDIS_URL` to the same Redis instance used
+by the backend, set `BACKEND_API_URL`, and set the same random
+`AI_WORKER_TOKEN` in both `ai-service/.env` and `backend/.env`. Generate the
+token locally with:
 
-Sprint 1 focuses on the AI-service foundation and baseline inference pipeline.
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
 
-Implemented:
+Set `AI_MODEL_PATH` to the existing model file. Both `.pt` and `.onnx` paths
+use the existing Ultralytics inference wrapper. Do not substitute `yolo11n.pt`
+or retrain/replace the supplied model.
 
-- Python virtual environment
-- Ultralytics YOLO
-- YOLO baseline model
-- Detection result schema
-- YOLO inference wrapper
-- Confidence threshold handling
-- `needs_review` logic
-- Basic automated tests
-- Invalid input handling
+The backend needs its PostgreSQL settings, `REDIS_URL`, and `AI_WORKER_TOKEN`
+in `backend/.env`; the worker needs the values above in `ai-service/.env`.
+Apply pending backend migrations only after reviewing the existing database.
 
-Full violation-specific model training and dataset training are planned for later sprints.
+## Run
 
-## Technology Stack
+In one PowerShell window:
 
-- Python 3.10.11
-- Ultralytics YOLO 8.4.166
-- PyTorch 2.14.0+cpu
-- OpenCV
-- Pytest 9.1.1
+```powershell
+Set-Location 'E:\Sem 3 Project\Citizen_Traffic_Violation_-_AI\backend'
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
 
-## Environment
+In another PowerShell window:
 
-Current development environment:
+```powershell
+Set-Location 'E:\Sem 3 Project\Citizen_Traffic_Violation_-_AI\ai-service'
+..\backend\.venv\Scripts\python.exe -m traffic_ai.worker
+```
 
-- Operating System: Windows
-- Python: 3.10.11
-- CPU: AMD Ryzen 5 5500U
-- CPU Cores/Threads available: 12
-- GPU: Not available
-- CUDA: Not available
-- PyTorch: CPU mode
+Image evidence uploads are queued automatically when Redis is configured. If
+Redis is unavailable, the evidence remains stored and the upload response
+reports `QUEUE_UNAVAILABLE`. Failed jobs are retried; jobs whose final result
+cannot reach the backend are retained in `ai:jobs:dead-letter`. The worker
+uses a Redis lease and recovers in-flight jobs on restart. The result API
+deduplicates persisted results by `job_id`.
 
-The current baseline inference has been tested on CPU.
-
-## Project Structure
-
-```text
-ai-service/
-│
-├── app/
-│   ├── inference/
-│   │   ├── __init__.py
-│   │   ├── yolo_detector.py
-│   │   └── run_inference.py
-│   │
-│   ├── preprocessing/
-│   │   └── __init__.py
-│   │
-│   ├── schemas/
-│   │   ├── __init__.py
-│   │   └── detection_result.py
-│   │
-│   ├── utils/
-│   │   └── __init__.py
-│   │
-│   └── __init__.py
-│
-├── tests/
-│   └── test_inference.py
-│
-├── configs/
-├── scripts/
-├── samples/
-├── requirements.txt
-├── README.md
-└── .gitignore
+Tests for the worker use mocked Redis, HTTP, and detector dependencies. A real
+model-inference test requires the trained model file, Ultralytics dependencies,
+and compatible Python/runtime support.

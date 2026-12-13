@@ -5,9 +5,10 @@ from app.core.security import require_roles
 from app.db.database import get_db
 from app.models.report import Report
 from app.models.review import Review
+from app.models.user import User
 from app.schemas.review import ReviewCreate
-from app.services.audit_service import write_audit_log
-from app.services.report_service import transition_status
+from app.services.audit_service import add_audit_log
+from app.services.violation_service import transition_report_status
 
 router = APIRouter()
 
@@ -17,36 +18,23 @@ def review_report(
     report_id: int,
     request: ReviewCreate,
     db: Session = Depends(get_db),
-    current_user=Depends(require_roles("ADMIN", "RTO")),
+    current_user: User = Depends(require_roles("ADMIN", "RTO")),
 ):
-    report = db.query(Report).filter(Report.id == report_id).first()
-    if not report:
+    report = db.get(Report, report_id)
+    if report is None:
         raise HTTPException(status_code=404, detail="Report not found")
-
-    transition_status(report, request.status)
-
-    review = Review(
-        report_id=report_id,
-        reviewer_id=current_user.id,
-        action=request.action,
-        notes=request.notes,
-        decision_status=request.status,
+    transition_report_status(
+        db, report, request.status, current_user.id, request.notes
     )
-
-    db.add(review)
+    db.add(
+        Review(
+            report_id=report.id,
+            reviewer_id=current_user.id,
+            action=request.action,
+            notes=request.notes,
+            decision_status=report.report_status,
+        )
+    )
+    add_audit_log(db, current_user.id, "REVIEW_REPORT", "report", report.id)
     db.commit()
-
-    write_audit_log(
-        db,
-        current_user.id,
-        "REVIEW_REPORT",
-        "report",
-        report_id,
-        metadata={"status": request.status, "action": request.action},
-    )
-
-    return {
-        "report_id": report_id,
-        "status": report.status,
-        "message": "Review saved",
-    }
+    return {"report_id": report.id, "status": report.report_status, "message": "Review saved"}

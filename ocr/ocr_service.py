@@ -2,17 +2,33 @@ from __future__ import annotations
 
 from typing import Any
 
-from normalizer import is_valid_indian_plate_format, normalize_plate_text
+from normalizer import normalize_plate_text
 from preprocessing import load_image, preprocess_image, validate_image_path
-
-OCR_REVIEW_THRESHOLD = 0.5
 
 
 def _run_paddleocr(image_path: str) -> Any:
     try:
         from paddleocr import PaddleOCR
     except Exception:
-        return None
+        try:
+            from rapidocr_onnxruntime import RapidOCR
+
+            engine = RapidOCR()
+            result = engine(image_path)
+            if isinstance(result, tuple):
+                result = result[0]
+            if not result:
+                return None
+            return [
+                {
+                    "text": item[1],
+                    "confidence": float(item[2]),
+                }
+                for item in result
+                if isinstance(item, (list, tuple)) and len(item) >= 3
+            ]
+        except Exception:
+            return None
 
     try:
         ocr = PaddleOCR(use_angle_cls=False, lang="en", show_log=False)
@@ -22,23 +38,8 @@ def _run_paddleocr(image_path: str) -> Any:
 
 
 def _extract_ocr_fields(raw_result: Any) -> tuple[str, float, bool]:
-    if raw_result is None:
+    if not raw_result:
         return "", 0.0, True
-
-    if isinstance(raw_result, str):
-        text = raw_result.strip()
-        return text, 0.0, False
-
-    if isinstance(raw_result, dict):
-        text_value = raw_result.get("text") or raw_result.get("raw_text")
-        confidence_value = raw_result.get("confidence", 0.0)
-        flagged_review = bool(raw_result.get("needs_review") is True)
-        text = str(text_value).strip() if text_value is not None else ""
-        if isinstance(confidence_value, (int, float)):
-            confidence = float(confidence_value)
-        else:
-            confidence = 0.0
-        return text, confidence, flagged_review
 
     text_parts: list[str] = []
     confidence_values: list[float] = []
@@ -49,9 +50,9 @@ def _extract_ocr_fields(raw_result: Any) -> tuple[str, float, bool]:
             if isinstance(item, dict):
                 if item.get("needs_review") is True:
                     flagged_review = True
-                text_value = item.get("text") or item.get("raw_text")
+                text_value = item.get("text")
                 confidence_value = item.get("confidence")
-                if text_value is not None:
+                if text_value:
                     text_parts.append(str(text_value).strip())
                 if isinstance(confidence_value, (int, float)):
                     confidence_values.append(float(confidence_value))
@@ -61,14 +62,7 @@ def _extract_ocr_fields(raw_result: Any) -> tuple[str, float, bool]:
                 candidate = item[1]
                 if isinstance(candidate, tuple) and len(candidate) >= 2:
                     text_value, confidence_value = candidate
-                    if text_value is not None:
-                        text_parts.append(str(text_value).strip())
-                    if isinstance(confidence_value, (int, float)):
-                        confidence_values.append(float(confidence_value))
-                elif isinstance(candidate, dict):
-                    text_value = candidate.get("text") or candidate.get("raw_text")
-                    confidence_value = candidate.get("confidence")
-                    if text_value is not None:
+                    if text_value:
                         text_parts.append(str(text_value).strip())
                     if isinstance(confidence_value, (int, float)):
                         confidence_values.append(float(confidence_value))
@@ -96,7 +90,7 @@ def process_plate_image(image_path: str, ocr_engine=None) -> dict:
     try:
         image = load_image(image_path)
         preprocess_image(image)
-    except (TypeError, ValueError):
+    except ValueError:
         return {
             "raw_text": "",
             "normalized_text": "",
@@ -114,14 +108,7 @@ def process_plate_image(image_path: str, ocr_engine=None) -> dict:
 
     text, confidence, flagged_review = _extract_ocr_fields(raw_result)
     normalized_text = normalize_plate_text(text)
-    suspicious_plate = bool(normalized_text and not is_valid_indian_plate_format(normalized_text))
-    needs_review = bool(
-        not normalized_text
-        or not text
-        or confidence < OCR_REVIEW_THRESHOLD
-        or flagged_review
-        or suspicious_plate
-    )
+    needs_review = bool(not text or confidence < 0.5 or flagged_review)
 
     return {
         "raw_text": text,

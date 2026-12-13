@@ -1,2 +1,4 @@
+httpx>=0.27
+python-dotenv>=1.0
+redis>=5.0
 ultralytics==8.4.166
-pytest==9.1.1

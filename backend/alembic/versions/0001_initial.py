@@ -1,4 +1,4 @@
-"""initial backend schema
+"""Initial M5 schema, retained as the existing baseline.
 
 Revision ID: 0001_initial
 Revises:
@@ -13,7 +13,7 @@ branch_labels = None
 depends_on = None
 
 
-def upgrade():
+def upgrade() -> None:
     op.create_table(
         "users",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -24,7 +24,6 @@ def upgrade():
         sa.Column("status", sa.String(30), nullable=False),
         sa.Column("created_at", sa.DateTime(), nullable=False),
     )
-
     op.create_table(
         "reports",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -38,7 +37,6 @@ def upgrade():
         sa.Column("status", sa.String(50), nullable=False),
         sa.Column("created_at", sa.DateTime(), nullable=False),
     )
-
     op.create_table(
         "evidence",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -51,7 +49,6 @@ def upgrade():
         sa.Column("metadata_json", sa.Text(), nullable=True),
         sa.Column("created_at", sa.DateTime(), nullable=False),
     )
-
     op.create_table(
         "ai_results",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -64,7 +61,6 @@ def upgrade():
         sa.Column("processing_status", sa.String(50), nullable=False),
         sa.Column("created_at", sa.DateTime(), nullable=False),
     )
-
     op.create_table(
         "ocr_results",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -77,7 +73,6 @@ def upgrade():
         sa.Column("status", sa.String(50), nullable=False),
         sa.Column("created_at", sa.DateTime(), nullable=False),
     )
-
     op.create_table(
         "reviews",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -88,7 +83,6 @@ def upgrade():
         sa.Column("decision_status", sa.String(50), nullable=False),
         sa.Column("reviewed_at", sa.DateTime(), nullable=False),
     )
-
     op.create_table(
         "audit_logs",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -101,11 +95,8 @@ def upgrade():
     )
 
 
-def downgrade():
-    op.drop_table("audit_logs")
-    op.drop_table("reviews")
-    op.drop_table("ocr_results")
-    op.drop_table("ai_results")
-    op.drop_table("evidence")
-    op.drop_table("reports")
-    op.drop_table("users")
+def downgrade() -> None:
+    raise RuntimeError(
+        "The initial backend revision is retained as a data-bearing baseline; "
+        "restore from a verified backup instead of dropping these tables."
+    )

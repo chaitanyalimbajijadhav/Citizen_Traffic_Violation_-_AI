@@ -1,0 +1,8 @@
+Sample image: Mix of traffic on Pune roads
+Creator: Ganesh Dhamodkar
+Source: Wikimedia Commons
+File page: https://commons.wikimedia.org/wiki/File:Mix_of_traffic_on_Pune_roads.jpg
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+License URL: https://creativecommons.org/licenses/by/4.0/
+Attribution: Ganesh Dhamodkar/Wikimedia Commons
+Downloaded as a 1280-pixel-wide Commons thumbnail for local inference validation.
