@@ -1,116 +1,60 @@
-# AI-Based Smart Traffic Violation Detection — AI Service
+# AI Worker
 
-AI/ML service for the AI-Based Smart Traffic Violation Reporting, Detection & RTO Decision Support System.
+The worker consumes `ai:jobs` from the backend's configured Redis instance. It
+downloads image evidence through the backend's worker-only endpoint, runs the
+existing YOLO detector once per process, and posts validated results to the
+backend. The worker does not create report or evidence records.
 
-## Responsibilities
+The detector preserves the AI module's `violation`, `confidence`, `bbox`,
+`needs_review`, and optional `human_review` output. The production primary
+model is `models/best.pt` at confidence `0.25`.
 
-- Load YOLO models for traffic violation detection.
-- Run image-based object detection.
-- Extract violation class, confidence score and bounding box.
-- Flag low-confidence detections using `needs_review`.
-- Handle invalid image inputs and images with no detections.
-- Provide structured detection results for downstream integration.
-- Test the inference workflow.
+Set `AI_ENABLE_TRIPLE_RIDING_MODEL=true` to opt into
+`models/best_triple_riding_candidate.pt` at confidence `0.54`. Candidate
+boxes overlapping primary detections at IoU `0.50` or higher are deduplicated.
 
-## Current Sprint: Scrum 9
+## Configuration
 
-### Implemented
+Copy `.env.example` to `.env`. Set `REDIS_URL` to the same Redis instance used
+by the backend, set `BACKEND_API_URL`, and set the same random
+`AI_WORKER_TOKEN` in both `ai-service/.env` and `backend/.env`. Generate the
+token locally with:
 
-- YOLO inference wrapper in `app/inference/yolo_detector.py`.
-- Structured result schema in `app/schemas/detection_result.py`.
-- Detection output fields: `violation`, `confidence`, `bbox` and `needs_review`.
-- Configurable confidence threshold.
-- Basic automated inference tests.
-- Trained five-class YOLO model available at `models/best.pt`.
-
-### Supported Violation Classes
-
-1. `no_helmet`
-2. `triple_riding`
-3. `no_seatbelt`
-4. `mobile_phone`
-5. `wrong_side`
-
-**Note:** Model support for a class does not guarantee reliable detection. The `mobile_phone` class has very limited training examples and no validation/test instances in the current dataset split, so its performance is not established.
-
-## Detection Output
-
-Each detection contains:
-
-- `violation`: predicted violation class.
-- `confidence`: model confidence score.
-- `bbox`: bounding box in `[x1, y1, x2, y2]` format.
-- `needs_review`: whether the detection should be reviewed manually.
-
-The current detector marks detections with confidence below `0.7` as requiring review. The model's inference confidence threshold is configured separately.
-
-## Model Evaluation
-
-Recorded evaluation results from the current trained model:
-
-| Evaluation | Precision | Recall | mAP50 | mAP50-95 |
-|---|---:|---:|---:|---:|
-| Validation | 0.732 | 0.825 | 0.804 | 0.569 |
-| Test | 0.789 | 0.769 | 0.764 | 0.542 |
-
-These metrics apply to the current dataset split and model checkpoint. They do not guarantee performance on all real-world traffic images.
-
-## Running Tests
-
-Use the project's virtual environment on Windows:
-
-```cmd
-.venv\Scripts\python.exe -m pytest tests\test_inference.py -v
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-The existing inference test suite has passed 5 tests in the current local environment.
+Set `AI_MODEL_PATH` to the existing model file. Both `.pt` and `.onnx` paths
+use the existing Ultralytics inference wrapper. Do not substitute `yolo11n.pt`
+or retrain/replace the supplied model.
 
-## Running Inference
+The backend needs its PostgreSQL settings, `REDIS_URL`, and `AI_WORKER_TOKEN`
+in `backend/.env`; the worker needs the values above in `ai-service/.env`.
+Apply pending backend migrations only after reviewing the existing database.
 
-The inference wrapper is located at:
+## Run
 
-- `app/inference/yolo_detector.py`
-- `app/inference/run_inference.py`
+In one PowerShell window:
 
-The current runner uses the baseline `yolo11n.pt` model and a fixed sample-image path. Update the runner configuration before using it with `models/best.pt` or another input image.
-
-## Technology Stack
-
-- Python 3.10.11
-- Ultralytics YOLO
-- PyTorch
-- OpenCV
-- Pytest
-
-## Project Structure
-
-```text
-ai-service/
-├── app/
-│   ├── inference/
-│   ├── preprocessing/
-│   ├── schemas/
-│   └── utils/
-├── configs/
-├── dataset/
-├── docs/
-├── models/
-├── samples/
-├── scripts/
-├── tests/
-├── requirements.txt
-└── README.md
+```powershell
+Set-Location 'E:\Sem 3 Project\Citizen_Traffic_Violation_-_AI\backend'
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-## Scope and Integration
+In another PowerShell window:
 
-This service handles AI-based image inference and structured detection output. OCR and traffic-rule/decision-engine logic are outside this service's scope.
+```powershell
+Set-Location 'E:\Sem 3 Project\Citizen_Traffic_Violation_-_AI\ai-service'
+..\backend\.venv\Scripts\python.exe -m traffic_ai.worker
+```
 
-Integration with the AI job/result workflow must be coordinated with the responsible team member before the task is considered complete.
+Image evidence uploads are queued automatically when Redis is configured. If
+Redis is unavailable, the evidence remains stored and the upload response
+reports `QUEUE_UNAVAILABLE`. Failed jobs are retried; jobs whose final result
+cannot reach the backend are retained in `ai:jobs:dead-letter`. The worker
+uses a Redis lease and recovers in-flight jobs on restart. The result API
+deduplicates persisted results by `job_id`.
 
-## Repository Guidelines
-
-- Work within `ai-service/`.
-- Do not commit large datasets or model binaries without team approval.
-- Submit a pull request targeting `develop`.
-- Wait for reviewer approval before merging.
+Tests for the worker use mocked Redis, HTTP, and detector dependencies. A real
+model-inference test requires the trained model file, Ultralytics dependencies,
+and compatible Python/runtime support.
