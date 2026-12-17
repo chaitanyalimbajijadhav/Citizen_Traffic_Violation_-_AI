@@ -12,7 +12,9 @@ def _run_paddleocr(image_path: str) -> Any:
     except Exception:
         try:
             from rapidocr_onnxruntime import RapidOCR
-
+        except Exception as error:
+            raise RuntimeError("OCR inference failed") from error
+        try:
             engine = RapidOCR()
             result = engine(image_path)
             if isinstance(result, tuple):
@@ -27,14 +29,14 @@ def _run_paddleocr(image_path: str) -> Any:
                 for item in result
                 if isinstance(item, (list, tuple)) and len(item) >= 3
             ]
-        except Exception:
-            return None
+        except Exception as error:
+            raise RuntimeError("OCR inference failed") from error
 
     try:
         ocr = PaddleOCR(use_angle_cls=False, lang="en", show_log=False)
         return ocr.ocr(image_path, cls=False)
-    except Exception:
-        return None
+    except Exception as error:
+        raise RuntimeError("OCR inference failed") from error
 
 
 def _extract_ocr_fields(raw_result: Any) -> tuple[str, float, bool]:
@@ -101,8 +103,8 @@ def process_plate_image(image_path: str, ocr_engine=None) -> dict:
     if ocr_engine is not None:
         try:
             raw_result = ocr_engine(image_path)
-        except Exception:
-            raw_result = None
+        except Exception as error:
+            raise RuntimeError("OCR inference failed") from error
     else:
         raw_result = _run_paddleocr(image_path)
 

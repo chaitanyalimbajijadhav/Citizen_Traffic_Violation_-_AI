@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+import '../widgets/app_widgets.dart';
 import '../services/api_service.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -25,9 +27,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
+    if (_isLoading || !_formKey.currentState!.validate()) return;
 
     setState(() {
       _isLoading = true;
@@ -35,216 +35,256 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      final service = ApiService();
-      await service.login(
+      await ApiService().login(
         identifier: _identifierController.text,
         password: _passwordController.text,
       );
-
       if (!mounted) return;
-      Navigator.pushReplacementNamed(context, '/home');
-    } on FormatException catch (error) {
-      setState(() {
-        _errorMessage = error.message;
-      });
-    } catch (error) {
-      setState(() {
-        _errorMessage = 'Unable to sign in. Please try again.';
-      });
-    } finally {
+      Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _errorMessage = error.message);
+    } catch (_) {
       if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
+        setState(() => _errorMessage = 'Unable to sign in. Please try again.');
       }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F8FF),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SizedBox(height: 20),
-                    Container(
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(28),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.05),
-                            blurRadius: 18,
-                            offset: const Offset(0, 10),
-                          ),
-                        ],
-                      ),
-                      child: Column(
+  Widget build(BuildContext context) => Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1050),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final desktop = constraints.maxWidth >= 760;
+                    final form = _LoginForm(
+                      formKey: _formKey,
+                      identifierController: _identifierController,
+                      passwordController: _passwordController,
+                      obscurePassword: _obscurePassword,
+                      isLoading: _isLoading,
+                      errorMessage: _errorMessage,
+                      onTogglePassword: () =>
+                          setState(() => _obscurePassword = !_obscurePassword),
+                      onSubmit: _handleLogin,
+                    );
+                    if (!desktop) {
+                      return Column(
                         children: [
-                          Container(
-                            width: 82,
-                            height: 82,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFE8F4FF),
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                            child: const Icon(
-                              Icons.shield_outlined,
-                              size: 42,
-                              color: Color(0xFF1D4ED8),
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          const Text(
-                            'Citizen Traffic Report',
-                            style: TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF102A43),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Sign in to report road violations',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: Color(0xFF64748B),
-                            ),
-                          ),
+                          const _WelcomeVisual(compact: true),
+                          const SizedBox(height: 22),
+                          form,
                         ],
-                      ),
-                    ),
-                    const SizedBox(height: 32),
-                    TextFormField(
-                      controller: _identifierController,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: InputDecoration(
-                        labelText: 'Mobile Number / Email',
-                        hintText: 'demo.citizen@example.com',
-                        prefixIcon: const Icon(Icons.person_outline),
-                        filled: true,
-                        fillColor: Colors.white,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Please enter mobile number or email';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 18),
-                    TextFormField(
-                      controller: _passwordController,
-                      obscureText: _obscurePassword,
-                      decoration: InputDecoration(
-                        labelText: 'Password',
-                        hintText: 'Enter your password',
-                        prefixIcon: const Icon(Icons.lock_outline),
-                        suffixIcon: IconButton(
-                          onPressed: () {
-                            setState(() {
-                              _obscurePassword = !_obscurePassword;
-                            });
-                          },
-                          icon: Icon(
-                            _obscurePassword
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
-                          ),
-                        ),
-                        filled: true,
-                        fillColor: Colors.white,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Please enter password';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 18),
-                    if (_errorMessage != null)
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        margin: const EdgeInsets.only(bottom: 12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFF1F2),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          _errorMessage!,
-                          style: const TextStyle(color: Color(0xFFB91C1C)),
-                        ),
-                      ),
-                    SizedBox(
-                      height: 52,
-                      child: FilledButton.icon(
-                        onPressed: _isLoading ? null : _handleLogin,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF2563EB),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        icon: _isLoading
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Icon(Icons.login_rounded),
-                        label: Text(
-                          _isLoading ? 'Signing in...' : 'Login',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    TextButton(
-                      onPressed: () => Navigator.pushReplacementNamed(context, '/register'),
-                      child: const Text("Don't have an account? Register as Citizen"),
-                    ),
-                    const SizedBox(height: 8),
-                    const Center(
-                      child: Text(
-                        'Demo login: demo.citizen@example.com / Citizen@12345',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF64748B),
-                        ),
-                      ),
-                    ),
-                  ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        const Expanded(child: _WelcomeVisual()),
+                        const SizedBox(width: 34),
+                        SizedBox(width: 420, child: form),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
           ),
         ),
+      );
+}
+
+class _WelcomeVisual extends StatelessWidget {
+  final bool compact;
+  const _WelcomeVisual({this.compact = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      constraints: BoxConstraints(minHeight: compact ? 210 : 500),
+      padding: EdgeInsets.all(compact ? 24 : 38),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [AppColors.navy, Color(0xFF1F3C54), AppColors.sky],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(30),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -14,
+            bottom: -34,
+            child: Icon(
+              Icons.route_rounded,
+              size: compact ? 120 : 260,
+              color: Colors.white.withValues(alpha: .08),
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const BrandMark(size: 58),
+              const SizedBox(height: 26),
+              Text(
+                'Citizen Traffic Report',
+                style:
+                    theme.textTheme.titleLarge?.copyWith(color: Colors.white),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Safer streets start\nwith all of us.',
+                style: theme.textTheme.headlineLarge?.copyWith(
+                  color: Colors.white,
+                  fontSize: compact ? 28 : 40,
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Share what you see. Help build a safer journey for everyone.',
+                style: TextStyle(color: Colors.white70, height: 1.5),
+              ),
+              if (!compact) ...[
+                const SizedBox(height: 32),
+                const Row(
+                  children: [
+                    Icon(Icons.verified_user_outlined,
+                        color: Color(0xFFBDEBFF), size: 20),
+                    SizedBox(width: 9),
+                    Text(
+                      'Your reports are securely submitted for review.',
+                      style: TextStyle(color: Colors.white70),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ],
       ),
     );
   }
+}
+
+class _LoginForm extends StatelessWidget {
+  final GlobalKey<FormState> formKey;
+  final TextEditingController identifierController;
+  final TextEditingController passwordController;
+  final bool obscurePassword;
+  final bool isLoading;
+  final String? errorMessage;
+  final VoidCallback onTogglePassword;
+  final VoidCallback onSubmit;
+
+  const _LoginForm({
+    required this.formKey,
+    required this.identifierController,
+    required this.passwordController,
+    required this.obscurePassword,
+    required this.isLoading,
+    required this.errorMessage,
+    required this.onTogglePassword,
+    required this.onSubmit,
+  });
+
+  @override
+  Widget build(BuildContext context) => AppPanel(
+        padding: const EdgeInsets.all(26),
+        child: Form(
+          key: formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Welcome back',
+                  style: Theme.of(context).textTheme.headlineMedium),
+              const SizedBox(height: 7),
+              const Text('Sign in to manage your citizen reports.'),
+              const SizedBox(height: 25),
+              TextFormField(
+                controller: identifierController,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'Email or mobile number',
+                  hintText: 'you@example.com',
+                  prefixIcon: Icon(Icons.person_outline_rounded),
+                ),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Please enter mobile number or email'
+                    : null,
+              ),
+              const SizedBox(height: 15),
+              TextFormField(
+                controller: passwordController,
+                obscureText: obscurePassword,
+                onFieldSubmitted: (_) => onSubmit(),
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  prefixIcon: const Icon(Icons.lock_outline_rounded),
+                  suffixIcon: IconButton(
+                    tooltip:
+                        obscurePassword ? 'Show password' : 'Hide password',
+                    onPressed: onTogglePassword,
+                    icon: Icon(obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined),
+                  ),
+                ),
+                validator: (value) => value == null || value.isEmpty
+                    ? 'Please enter password'
+                    : null,
+              ),
+              if (errorMessage != null) ...[
+                const SizedBox(height: 14),
+                ErrorState(message: errorMessage!),
+              ],
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: isLoading ? null : onSubmit,
+                icon: isLoading
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.login_rounded),
+                label: Text(isLoading ? 'Signing in…' : 'Login'),
+              ),
+              const SizedBox(height: 15),
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text('New to the community? '),
+                  TextButton(
+                    onPressed: () =>
+                        Navigator.pushReplacementNamed(context, '/register'),
+                    child: const Text('Create account'),
+                  ),
+                ],
+              ),
+              const Center(
+                child: Text(
+                  'Your session is protected with secure token storage.',
+                  style: TextStyle(fontSize: 12, color: AppColors.muted),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
 }
