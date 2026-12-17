@@ -14,7 +14,9 @@ from ocr_service import process_plate_image
 
 def _make_test_image(path: Path):
     image = np.full((120, 240, 3), 255, dtype=np.uint8)
-    cv2.putText(image, "MH13AB1234", (20, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 0), 2)
+    cv2.putText(
+        image, "MH13AB1234", (20, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 0), 2
+    )
     cv2.imwrite(str(path), image)
 
 
@@ -77,6 +79,19 @@ def test_empty_ocr_result(tmp_path):
     assert result["needs_review"] is True
 
 
+def test_ocr_inference_failure_is_not_reported_as_empty_result(tmp_path):
+    image_path = tmp_path / "inference_failure.png"
+    _make_test_image(image_path)
+
+    def failing_engine(_path):
+        raise ValueError("model inference failed")
+
+    with pytest.raises(RuntimeError, match="OCR inference failed") as error:
+        process_plate_image(str(image_path), ocr_engine=failing_engine)
+
+    assert isinstance(error.value.__cause__, ValueError)
+
+
 def test_low_confidence(tmp_path):
     image_path = tmp_path / "low_confidence.png"
     _make_test_image(image_path)
@@ -109,12 +124,10 @@ def test_ocr_exception(tmp_path):
     def boom(_path):
         raise RuntimeError("OCR failed")
 
-    result = process_plate_image(str(image_path), ocr_engine=boom)
+    with pytest.raises(RuntimeError, match="OCR inference failed") as error:
+        process_plate_image(str(image_path), ocr_engine=boom)
 
-    assert result["raw_text"] == ""
-    assert result["normalized_text"] == ""
-    assert result["confidence"] == pytest.approx(0.0)
-    assert result["needs_review"] is True
+    assert isinstance(error.value.__cause__, RuntimeError)
 
 
 def test_invalid_image_path():
@@ -140,7 +153,9 @@ def test_needs_review_behavior(tmp_path):
 
     result = process_plate_image(
         str(image_path),
-        ocr_engine=lambda _path: [{"text": "MH13AB1234", "confidence": 0.94, "needs_review": True}],
+        ocr_engine=lambda _path: [
+            {"text": "MH13AB1234", "confidence": 0.94, "needs_review": True}
+        ],
     )
 
     assert result["needs_review"] is True
@@ -155,4 +170,9 @@ def test_ocr_response_structure(tmp_path):
         ocr_engine=lambda _path: [{"text": "MH13AB1234", "confidence": 0.94}],
     )
 
-    assert set(result.keys()) == {"raw_text", "normalized_text", "confidence", "needs_review"}
+    assert set(result.keys()) == {
+        "raw_text",
+        "normalized_text",
+        "confidence",
+        "needs_review",
+    }

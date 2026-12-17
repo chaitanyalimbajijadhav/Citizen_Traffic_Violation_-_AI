@@ -1,8 +1,6 @@
 import re
 
-
 PLATE_PATTERN = re.compile(r"^[A-Z]{2}\d{2}[A-Z]{2}\d{4}$")
-
 
 def normalize_plate_text(raw_text: str) -> str:
     if raw_text is None:

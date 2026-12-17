@@ -44,6 +44,14 @@ def evaluate_violation(ai_result: dict | ViolationInput) -> dict:
             "reason": "AI flag requires review",
         }
 
+    if not 0.0 <= detection.confidence <= 1.0:
+        return {
+            "violation": violation,
+            "suggestion": configured_rule.get("suggestion"),
+            "needs_review": True,
+            "reason": "Invalid confidence",
+        }
+
     minimum_confidence = float(configured_rule.get("minimum_confidence", 0.0))
     if detection.confidence < minimum_confidence:
         return {

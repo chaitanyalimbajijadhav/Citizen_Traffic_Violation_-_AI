@@ -17,11 +17,13 @@ def test_report_requires_auth():
     assert response.status_code in (401, 403)
 
 
-def test_invalid_location():
+def test_invalid_location(client, citizen):
+    _, token = citizen
     response = client.post(
         "/api/reports",
+        headers={"Authorization": f"Bearer {token}"},
         json={
-            "description": "No helmet",
+            "violation_type": "NO_HELMET",
             "latitude": 200,
             "longitude": 75.90,
         },
